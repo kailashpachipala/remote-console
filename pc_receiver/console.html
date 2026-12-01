@@ -17,6 +17,16 @@
   .card p{color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.5}
   label{font-size:13px;font-weight:700;color:var(--muted);display:block;margin:10px 0 5px}
   input{width:100%;padding:13px;border:1px solid #9AA8A5;border-radius:10px;font-size:16px}
+  .devrow{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-top:10px;cursor:pointer;text-align:left}
+  .devrow .ic{font-size:22px}
+  .devrow b{font-size:15px;color:var(--ink)}
+  .devrow small{color:var(--muted);font-size:12.5px}
+  .devrow .chip{margin-left:auto;background:#E0F2F1;color:var(--teal-dark);font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;white-space:nowrap}
+  .devrow.found{cursor:default}
+  .devrow.found .chip{background:#EEF1F0;color:var(--muted)}
+  .devrow.bt{cursor:default;background:#F4F7F6}
+  details{margin-top:16px}
+  summary{cursor:pointer;font-weight:700;color:var(--teal-dark);font-size:14px}
   .btn{display:block;width:100%;background:var(--teal);color:#fff;border:none;padding:14px;border-radius:999px;font-size:15px;font-weight:700;cursor:pointer;margin-top:16px}
   .btn:active{background:var(--teal-dark)}
   #status{font-size:13.5px;margin-top:12px;min-height:18px}
@@ -56,13 +66,22 @@
 <main>
   <!-- CONNECT -->
   <div class="card" id="connectCard">
-    <h2>Connect to your computer</h2>
-    <p>On the computer, run <b>python receiver.py</b> (from the <b>pc_receiver</b> folder). It shows this computer's address and a 4-digit PIN. This page should already be open from that address — just enter the PIN.</p>
-    <label>Computer address</label>
-    <input id="host" autocomplete="off" spellcheck="false">
-    <label>PIN (shown in the receiver window)</label>
-    <input id="pin" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" autocomplete="one-time-code">
-    <button class="btn" id="connectBtn">Connect</button>
+    <h2>Available on your network</h2>
+    <p id="scanNote">Scanning your network…</p>
+    <div id="devList"></div>
+    <div class="devrow bt">
+      <span class="ic">ᛒ</span>
+      <span><b>Bluetooth</b><br><small>Websites can't act as a Bluetooth remote or gamepad — that's a browser limit. For Bluetooth control, pair the TV with the TV Console app instead.</small></span>
+    </div>
+    <p style="margin-top:14px">Fastest way in: <b>scan the QR code on the computer screen</b> — it opens this page and connects by itself, nothing to type.</p>
+    <details id="manualBox">
+      <summary>Can't see your computer? Enter the address manually</summary>
+      <label>Computer address</label>
+      <input id="host" autocomplete="off" spellcheck="false">
+      <label>PIN (shown in the receiver window)</label>
+      <input id="pin" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" autocomplete="one-time-code">
+      <button class="btn" id="connectBtn">Connect</button>
+    </details>
     <div id="status"></div>
   </div>
 
@@ -142,9 +161,9 @@
   function setStatus(m,ok){ $('status').textContent=m; $('status').style.color= ok?'#066E68':'#B3261E'; }
   function send(o){ if(ws && ws.readyState===1) ws.send(JSON.stringify(o)); }
 
-  $('connectBtn').onclick=function(){
-    var host=$('host').value.trim(), pin=$('pin').value.trim();
-    if(!host||!pin){ setStatus('Enter the computer address and the PIN.'); return; }
+  var urlPin=(new URLSearchParams(location.search)).get('pin')||'';
+
+  function connect(host,pin){
     setStatus('Connecting…',true);
     try{ ws=new WebSocket('ws://'+host); }catch(e){ setStatus('That address does not look right.'); return; }
     ws.onopen=function(){ send({t:'hello',pin:pin}); };
@@ -161,7 +180,59 @@
     ws.onclose=function(){
       if($('console').style.display==='block'){ $('connDot').textContent='Disconnected'; }
     };
+  }
+
+  $('connectBtn').onclick=function(){
+    var host=$('host').value.trim(), pin=$('pin').value.trim();
+    if(!host||!pin){ setStatus('Enter the computer address and the PIN.'); return; }
+    connect(host,pin);
   };
+
+  // ---- network discovery list (served by the receiver itself) ----
+  function devRow(d,isSelf){
+    var row=document.createElement('button');
+    row.type='button';
+    row.className='devrow'+(isSelf?'':' found');
+    var ic=document.createElement('span'); ic.className='ic'; ic.textContent= d.kind==='computer' ? '💻' : '📺';
+    var mid=document.createElement('span');
+    var b=document.createElement('b'); b.textContent=d.name;
+    var sm=document.createElement('small'); sm.textContent=d.brand+' · '+d.ip;
+    mid.appendChild(b); mid.appendChild(document.createElement('br')); mid.appendChild(sm);
+    var chip=document.createElement('span'); chip.className='chip'; chip.textContent= isSelf ? 'Tap to connect' : 'Found';
+    row.appendChild(ic); row.appendChild(mid); row.appendChild(chip);
+    if(isSelf){
+      row.onclick=function(){
+        var host=d.ip+':8765';
+        if(urlPin){ connect(host,urlPin); return; }
+        $('host').value=host;
+        $('manualBox').open=true;
+        setStatus('One last step: type the 4-digit PIN shown on the computer. Tip — scanning the QR code skips this.');
+        $('pin').focus();
+      };
+    }
+    return row;
+  }
+  function loadDevices(){
+    if($('connectCard').style.display==='none') return;
+    fetch('/api/devices').then(function(r){ return r.json(); }).then(function(j){
+      var list=$('devList'); list.innerHTML='';
+      list.appendChild(devRow(j.self,true));
+      (j.devices||[]).forEach(function(d){ list.appendChild(devRow(d,false)); });
+      $('scanNote').textContent = (j.devices&&j.devices.length)
+        ? 'Found on this Wi-Fi network. Tap your computer to connect.'
+        : 'Tap your computer to connect. TVs and other devices on this Wi-Fi will appear here as they are found.';
+    }).catch(function(){
+      $('scanNote').textContent='Open this page from the address the receiver prints on the computer — then everything on your network appears here. Or enter the address manually below.';
+    });
+  }
+  loadDevices();
+  setInterval(loadDevices,20000);
+
+  // ---- QR link: ?pin= in the address connects by itself, nothing to type ----
+  if(urlPin && location.hostname){
+    setStatus('Connecting you automatically…',true);
+    connect(location.hostname+':8765', urlPin);
+  }
 
   // tabs
   document.querySelectorAll('.tabs button').forEach(function(b){

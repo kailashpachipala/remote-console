@@ -6,14 +6,17 @@ and a gamepad — from the phone app OR from a plain web browser (no app needed)
 Run:  python receiver.py
 
 App:      in the phone app choose Scan Wi-Fi, pick this computer, enter the PIN.
-Browser:  on the phone open  http://<this computer's IP>:8765/  and enter the PIN.
-          (the receiver prints the exact address below)
+Browser:  scan the QR code the receiver prints — it opens the console on the
+          phone and connects by itself, nothing to type. Or open
+          http://<this computer's IP>:8765/ and pick this computer from the
+          "Available on your network" list.
 """
 import asyncio
 import json
 import platform
 import random
 import socket
+import time
 from pathlib import Path
 
 import websockets
@@ -111,6 +114,93 @@ def hold_key(name):
     return None
 
 
+# ------------------------------------------------------------- discovery
+# Devices found on the local network, keyed by IP: {name, brand, ip, kind}
+FOUND: dict = {}
+
+
+def _classify(headers: str, ip: str) -> dict:
+    h = headers.lower()
+    if "roku" in h:
+        brand = "Roku"
+    elif "samsung" in h:
+        brand = "Samsung"
+    elif "webos" in h or "lg" in h:
+        brand = "LG"
+    elif "chromecast" in h or "google" in h:
+        brand = "Android TV / Chromecast"
+    else:
+        brand = "Network device"
+    return {"name": brand + " · " + ip, "brand": brand, "ip": ip, "kind": "tv"}
+
+
+async def ssdp_scan() -> None:
+    """One SSDP sweep: ask every UPnP device on the network to identify itself."""
+    msg = (
+        "M-SEARCH * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        'MAN: "ssdp:discover"\r\n'
+        "MX: 2\r\n"
+        "ST: ssdp:all\r\n\r\n"
+    ).encode()
+    loop = asyncio.get_running_loop()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setblocking(False)
+    try:
+        await loop.sock_sendto(sock, msg, ("239.255.255.250", 1900))
+        end = time.time() + 2.5
+        while time.time() < end:
+            try:
+                data, addr = await asyncio.wait_for(
+                    loop.sock_recvfrom(sock, 4096), timeout=max(0.1, end - time.time()))
+            except (asyncio.TimeoutError, TimeoutError):
+                break
+            except OSError:
+                break
+            text = data.decode("utf-8", "ignore")
+            if "tv" in text.lower() or "roku" in text.lower() or "samsung" in text.lower() \
+                    or "webos" in text.lower() or "dial" in text.lower() or "chromecast" in text.lower():
+                FOUND[addr[0]] = _classify(text, addr[0])
+    except OSError as e:
+        print("Note: network scan unavailable:", e)
+    finally:
+        sock.close()
+
+
+async def ssdp_loop() -> None:
+    while True:
+        await ssdp_scan()
+        await asyncio.sleep(60)
+
+
+class _BrowseListener:
+    def add_service(self, zc, type_, name):
+        try:
+            info = zc.get_service_info(type_, name)
+            if not info:
+                return
+            addrs = info.parsed_addresses() or []
+            if not addrs:
+                return
+            ip = addrs[0]
+            pretty = name.split(".")[0]
+            if "_googlecast" in type_:
+                brand, kind = "Android TV / Chromecast", "tv"
+            elif "_tvconsole" in type_:
+                brand, kind = "TV Console computer", "computer"
+            else:
+                brand, kind = "Network device", "tv"
+            FOUND[ip] = {"name": pretty, "brand": brand, "ip": ip, "kind": kind}
+        except Exception:
+            pass
+
+    def remove_service(self, zc, type_, name):
+        pass
+
+    def update_service(self, zc, type_, name):
+        pass
+
+
 def local_ip() -> str:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -134,6 +224,13 @@ def process_request(connection, request):
     """Serve the web console over plain HTTP; let WebSocket upgrades through."""
     if request.headers.get("Upgrade", "").lower() == "websocket":
         return None
+    if request.path == "/api/devices":
+        ip = local_ip()
+        me = {"name": platform.node() or "This computer", "brand": "This computer",
+              "ip": ip, "kind": "computer", "self": True}
+        devices = [d for d in FOUND.values() if d["ip"] != ip]
+        body = json.dumps({"self": me, "devices": devices}).encode()
+        return _http(200, "OK", "application/json", body)
     if request.path in ("/", "/console.html"):
         if CONSOLE_PAGE.exists():
             return _http(200, "OK", "text/html; charset=utf-8",
@@ -210,7 +307,31 @@ async def main():
         print(f"Note: Wi-Fi discovery (mDNS) unavailable ({e}). Connect by IP instead.")
     print(f"TV Console receiver running on {ip}:{PORT}")
     print(f"PIN: {PIN}   (enter this in the app, or in the web console)")
+    link = f"http://{ip}:{PORT}/?pin={PIN}"
     print(f"Web console (no app needed):  http://{ip}:{PORT}/")
+    print()
+    print("Fastest way in — scan this with the phone camera (nothing to type):")
+    try:
+        import qrcode
+
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(link)
+        qr.make(fit=True)
+        qr.print_ascii(invert=True)
+    except Exception:
+        print("  ", link)
+    print("Or open the address above and pick this computer from the list.")
+    # Keep a live list of what else is on the network for /api/devices.
+    asyncio.create_task(ssdp_loop())
+    try:
+        from zeroconf import ServiceBrowser, Zeroconf
+
+        zc = Zeroconf()
+        listener = _BrowseListener()
+        ServiceBrowser(zc, "_tvconsole._tcp.local.", listener)
+        ServiceBrowser(zc, "_googlecast._tcp.local.", listener)
+    except Exception as e:
+        print("Note: mDNS browsing unavailable:", e)
     async with websockets.serve(handle, "0.0.0.0", PORT, process_request=process_request):
         await asyncio.Future()
 

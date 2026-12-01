@@ -95,8 +95,14 @@ needs no app and no APK — just a browser.
 
 1. On the computer: `cd pc_receiver`, `pip install -r requirements.txt`,
    `python receiver.py`
-2. It prints an address like `http://192.168.1.20:8765/` and a 4-digit PIN.
-3. On the phone (same Wi-Fi), open that address in the browser, enter the PIN.
+2. It prints a **QR code**. Scan it with the phone camera — the console
+   opens in the phone browser and connects by itself. Nothing to type:
+   the PIN travels inside the link. (The address and PIN are printed too,
+   for typing by hand.)
+3. Opened without the QR code, the page shows an **"Available on your
+   network"** list: the receiver scans the Wi-Fi (SSDP + mDNS) and lists
+   this computer plus any TVs and devices it finds. Tap the computer,
+   type the PIN once, and you're in. The list refreshes on its own.
 4. You get the Remote, Keyboard and Trackpad, plus a gamepad that turns
    horizontal. Gamepad buttons hold keyboard keys down on the computer:
    D-pad = arrow keys, WASD pad = movement, A = Space, B = Ctrl, X = E,
