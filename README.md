@@ -87,3 +87,27 @@ It prints a 4-digit PIN. In the app tap *Scan Wi-Fi*, pick the computer, enter t
 ## Not tested
 
 This was written without a Flutter SDK, TV, computer or phone to run it on, so nothing has been compiled or tried on real hardware (only the receiver script's syntax was checked). Expect to fix small compile errors, and the LG pairing is the part most likely to need adjusting.
+
+## No app? Use the web console (browser, no install on the phone)
+
+The receiver now serves a web version of the console itself, so the phone
+needs no app and no APK — just a browser.
+
+1. On the computer: `cd pc_receiver`, `pip install -r requirements.txt`,
+   `python receiver.py`
+2. It prints an address like `http://192.168.1.20:8765/` and a 4-digit PIN.
+3. On the phone (same Wi-Fi), open that address in the browser, enter the PIN.
+4. You get the Remote, Keyboard and Trackpad, plus a gamepad that turns
+   horizontal. Gamepad buttons hold keyboard keys down on the computer:
+   D-pad = arrow keys, WASD pad = movement, A = Space, B = Ctrl, X = E,
+   Y = F, LB/RB = Q/R, LT/RT = 1/2 — made for games that play with a keyboard.
+
+Honest limits of the web version:
+
+- It controls **computers** (Windows, Mac, Linux) through the receiver.
+- A website **cannot** control a TV directly: browsers block the TVs' local
+  protocols (mixed-content and certificate rules) and cannot act as a
+  Bluetooth keyboard/gamepad (no HID peripheral mode in any browser).
+  For TVs, use the phone app over Wi-Fi, or Bluetooth pairing.
+- The gamepad is keyboard keys over Wi-Fi, not a true Bluetooth HID
+  gamepad, so games that only accept controllers will not see it.

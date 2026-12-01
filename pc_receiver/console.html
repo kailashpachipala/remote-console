@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TV Console — Web Console (no app needed)</title>
+<style>
+  :root{--teal:#0B9D94;--teal-dark:#066E68;--ink:#14201E;--muted:#52605D;--line:#DFE9E7}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#F7FAF9;color:var(--ink)}
+  header{background:var(--teal);color:#fff;padding:14px 18px;font-size:19px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+  header .dot{font-size:12px;font-weight:600;background:rgba(255,255,255,.22);padding:5px 11px;border-radius:999px}
+  main{padding:16px;max-width:560px;margin:0 auto}
+  /* connect card */
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px}
+  .card h2{font-size:18px;margin-bottom:6px}
+  .card p{color:var(--muted);font-size:14px;margin-bottom:14px;line-height:1.5}
+  label{font-size:13px;font-weight:700;color:var(--muted);display:block;margin:10px 0 5px}
+  input{width:100%;padding:13px;border:1px solid #9AA8A5;border-radius:10px;font-size:16px}
+  .btn{display:block;width:100%;background:var(--teal);color:#fff;border:none;padding:14px;border-radius:999px;font-size:15px;font-weight:700;cursor:pointer;margin-top:16px}
+  .btn:active{background:var(--teal-dark)}
+  #status{font-size:13.5px;margin-top:12px;min-height:18px}
+  /* console */
+  #console{display:none}
+  .tabs{display:flex;background:#EEF4F3;border-radius:12px;overflow:hidden;margin-bottom:14px}
+  .tabs button{flex:1;padding:12px 4px;border:none;background:none;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:#fff;color:var(--teal);box-shadow:inset 0 -3px 0 var(--teal)}
+  .keys{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .krow{display:flex;gap:6px}
+  .k{width:76px;height:58px;border:none;border-radius:14px;background:#DFF0EE;color:#173B38;font-size:15px;font-weight:700;cursor:pointer;touch-action:none;user-select:none}
+  .k:active,.k.held{background:var(--teal);color:#fff}
+  .pad{height:300px;background:#E8ECEB;border-radius:22px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:20px;font-size:14px;line-height:1.6;touch-action:none;user-select:none}
+  .rowbtns{display:flex;gap:8px;margin-top:12px}
+  .rowbtns button{flex:1;padding:13px;border:none;border-radius:12px;background:#DFF0EE;color:#173B38;font-weight:700;font-size:14px;cursor:pointer}
+  .sendrow{display:flex;gap:8px;margin-top:12px}
+  .sendrow .btn{margin-top:0;flex:2}
+  .sendrow button.alt{flex:1;background:#fff;border:1px solid #9FCAC6;color:var(--teal-dark);border-radius:999px;font-weight:700;cursor:pointer}
+  .gplink{margin-top:18px;background:#0B0E14;color:#fff;border:none;width:100%;padding:15px;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer}
+  /* gamepad overlay */
+  #gamepad{display:none;position:fixed;inset:0;background:#0B0E14;color:#fff;z-index:50;padding:10px;flex-direction:column}
+  #gamepad.open{display:flex}
+  .gp-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#AEB6C4;padding:2px 6px 8px}
+  .gp-top button{background:rgba(255,255,255,.16);color:#fff;border:none;padding:8px 16px;border-radius:999px;font-weight:700;cursor:pointer}
+  .ctrl{position:relative;flex:1;max-height:430px;background:linear-gradient(135deg,#FF4258,#C4102B);border-radius:48px;margin:auto;width:100%;max-width:760px}
+  .pb{position:absolute;background:#14161C;color:#E9ECF3;border:1px solid #2C303C;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;cursor:pointer;touch-action:none;user-select:none;line-height:1.1}
+  .pb small{font-size:8.5px;font-weight:600;color:#9AA3B2}
+  .pb.held{background:#3A3F4E}
+  .rb{border-radius:50%}
+  .rotate{display:none;text-align:center;color:#FFD166;font-size:13px;padding:6px}
+  @media (orientation:portrait){ .rotate{display:block} }
+  .mapline{text-align:center;color:#AEB6C4;font-size:11.5px;padding-top:8px;line-height:1.6}
+</style>
+</head>
+<body>
+<header><span>TV Console</span><span class="dot" id="connDot">Not connected</span></header>
+<main>
+  <!-- CONNECT -->
+  <div class="card" id="connectCard">
+    <h2>Connect to your computer</h2>
+    <p>On the computer, run <b>python receiver.py</b> (from the <b>pc_receiver</b> folder). It shows this computer's address and a 4-digit PIN. This page should already be open from that address — just enter the PIN.</p>
+    <label>Computer address</label>
+    <input id="host" autocomplete="off" spellcheck="false">
+    <label>PIN (shown in the receiver window)</label>
+    <input id="pin" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" autocomplete="one-time-code">
+    <button class="btn" id="connectBtn">Connect</button>
+    <div id="status"></div>
+  </div>
+
+  <!-- CONSOLE -->
+  <div id="console">
+    <div class="tabs">
+      <button data-t="remote" class="on">Remote</button>
+      <button data-t="keyboard">Keyboard</button>
+      <button data-t="trackpad">Trackpad</button>
+    </div>
+
+    <div id="pane-remote" class="keys">
+      <div class="krow"><button class="k" data-key="up">▲</button></div>
+      <div class="krow"><button class="k" data-key="left">◀</button><button class="k" data-key="ok">OK</button><button class="k" data-key="right">▶</button></div>
+      <div class="krow"><button class="k" data-key="down">▼</button></div>
+      <div style="height:6px"></div>
+      <div class="krow"><button class="k" data-key="back">↩ Back</button><button class="k" data-key="home">⌂ Home</button><button class="k" data-key="menu">☰ Menu</button></div>
+      <div style="height:6px"></div>
+      <div class="krow"><button class="k" data-key="volDown">🔉</button><button class="k" data-key="mute">🔇</button><button class="k" data-key="volUp">🔊</button></div>
+      <div class="krow"><button class="k" data-key="chDown">PgDn</button><button class="k" data-key="playPause">▶ ❚❚</button><button class="k" data-key="chUp">PgUp</button></div>
+    </div>
+
+    <div id="pane-keyboard" style="display:none">
+      <input id="text" placeholder="Type here, then send to the computer">
+      <div class="sendrow">
+        <button class="btn" id="sendBtn">Send</button>
+        <button class="alt" data-key="backspace">⌫</button>
+        <button class="alt" id="enterBtn">Enter</button>
+      </div>
+      <p style="color:var(--muted);font-size:13px;margin-top:12px">Tip: tap into a text box on the computer first (for example a search box), then type here.</p>
+    </div>
+
+    <div id="pane-trackpad" style="display:none">
+      <div class="pad" id="pad">Drag to move the mouse<br>Tap to click</div>
+      <div class="rowbtns"><button id="lclick">Left click</button><button id="rclick">Right click</button></div>
+      <div class="rowbtns"><button id="scrollUp">Scroll ▲</button><button id="scrollDown">Scroll ▼</button></div>
+    </div>
+
+    <button class="gplink" id="gpOpen">🎮 &nbsp;Open gamepad (turns horizontal)</button>
+    <p style="color:var(--muted);font-size:12.5px;text-align:center;margin-top:10px">Gamepad buttons hold keys down on the computer — made for games that play with a keyboard.</p>
+  </div>
+</main>
+
+<!-- GAMEPAD -->
+<div id="gamepad">
+  <div class="gp-top"><span>🎮 GAMEPAD · WI-FI</span><span id="gpStatus">Ready</span><button id="gpExit">Exit</button></div>
+  <div class="rotate">↻ Turn your phone sideways for the full gamepad</div>
+  <div class="ctrl">
+    <div class="pb" data-hold="1" style="left:5%;top:2%;width:13%;height:13%">LT<small>1</small></div>
+    <div class="pb" data-hold="q" style="left:19%;top:9%;width:13%;height:13%">LB<small>Q</small></div>
+    <div class="pb" data-hold="r" style="right:19%;top:9%;width:13%;height:13%">RB<small>R</small></div>
+    <div class="pb" data-hold="2" style="right:5%;top:2%;width:13%;height:13%">RT<small>2</small></div>
+    <div class="pb" data-hold="up" style="left:14.5%;top:20%;width:9.5%;height:17%">▲</div>
+    <div class="pb" data-hold="left" style="left:6.5%;top:38%;width:9.5%;height:17%">◀</div>
+    <div class="pb" data-hold="right" style="left:22.5%;top:38%;width:9.5%;height:17%">▶</div>
+    <div class="pb" data-hold="down" style="left:14.5%;top:56%;width:9.5%;height:17%">▼</div>
+    <div class="pb" data-hold="w" style="left:38%;top:38%;width:9.5%;height:17%">W</div>
+    <div class="pb" data-hold="a" style="left:30%;top:56%;width:9.5%;height:17%">A</div>
+    <div class="pb" data-hold="s" style="left:38%;top:56%;width:9.5%;height:17%">S</div>
+    <div class="pb" data-hold="d" style="left:46%;top:56%;width:9.5%;height:17%">D</div>
+    <div class="pb rb" data-hold="f" style="right:14.5%;top:18%;width:9.5%;aspect-ratio:1;color:#F2C230">Y<small>F</small></div>
+    <div class="pb rb" data-hold="e" style="right:23%;top:36%;width:9.5%;aspect-ratio:1;color:#3AA0FF">X<small>E</small></div>
+    <div class="pb rb" data-hold="ctrl" style="right:6%;top:36%;width:9.5%;aspect-ratio:1;color:#FF4D4D">B<small>Ctrl</small></div>
+    <div class="pb rb" data-hold="space" style="right:14.5%;top:54%;width:9.5%;aspect-ratio:1;color:#4CD964">A<small>Space</small></div>
+    <div class="pb" data-hold="tab" style="left:42%;top:16%;width:8%;height:11%;font-size:10px">Select</div>
+    <div class="pb" data-hold="enter" style="right:42%;top:16%;width:8%;height:11%;font-size:10px">Start</div>
+    <div class="pb" data-hold="esc" style="left:46%;bottom:4%;width:8%;height:11%;font-size:10px">Home</div>
+  </div>
+  <div class="mapline">D-pad = arrow keys · WASD pad = move · A = Space (jump) · B = Ctrl · X = E · Y = F · LB/RB = Q/R · LT/RT = 1/2</div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var ws=null;
+  $('host').value = location.hostname ? (location.hostname + ':8765') : '';
+  function setStatus(m,ok){ $('status').textContent=m; $('status').style.color= ok?'#066E68':'#B3261E'; }
+  function send(o){ if(ws && ws.readyState===1) ws.send(JSON.stringify(o)); }
+
+  $('connectBtn').onclick=function(){
+    var host=$('host').value.trim(), pin=$('pin').value.trim();
+    if(!host||!pin){ setStatus('Enter the computer address and the PIN.'); return; }
+    setStatus('Connecting…',true);
+    try{ ws=new WebSocket('ws://'+host); }catch(e){ setStatus('That address does not look right.'); return; }
+    ws.onopen=function(){ send({t:'hello',pin:pin}); };
+    ws.onmessage=function(ev){
+      var m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+      if(m.ok===true){
+        $('connectCard').style.display='none';
+        $('console').style.display='block';
+        $('connDot').textContent='Connected to '+host;
+        setStatus('');
+      } else { setStatus('Wrong PIN — check the number in the receiver window.'); ws.close(); }
+    };
+    ws.onerror=function(){ setStatus('Could not reach the computer. Same Wi-Fi? Receiver running?'); };
+    ws.onclose=function(){
+      if($('console').style.display==='block'){ $('connDot').textContent='Disconnected'; }
+    };
+  };
+
+  // tabs
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.onclick=function(){
+      document.querySelectorAll('.tabs button').forEach(function(x){x.classList.toggle('on',x===b)});
+      ['remote','keyboard','trackpad'].forEach(function(t){ $('pane-'+t).style.display = (t===b.dataset.t)?'':'none'; });
+      if(b.dataset.t==='remote') $('pane-remote').style.display='flex';
+    };
+  });
+
+  // remote + keyboard tap keys
+  document.querySelectorAll('[data-key]').forEach(function(b){
+    b.addEventListener('click',function(){ send({t:'key',k:b.dataset.key}); });
+  });
+  $('enterBtn').onclick=function(){ send({t:'key',k:'ok'}); };
+  $('sendBtn').onclick=function(){
+    var v=$('text').value; if(!v) return; send({t:'text',s:v}); $('text').value='';
+  };
+  $('text').addEventListener('keydown',function(e){ if(e.key==='Enter') $('sendBtn').click(); });
+
+  // trackpad
+  var pad=$('pad'), last=null, moved=0;
+  pad.addEventListener('pointerdown',function(e){ last=[e.clientX,e.clientY]; moved=0; pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener('pointermove',function(e){
+    if(!last) return;
+    var dx=Math.round((e.clientX-last[0])*1.8), dy=Math.round((e.clientY-last[1])*1.8);
+    moved+=Math.abs(dx)+Math.abs(dy); last=[e.clientX,e.clientY];
+    if(dx||dy) send({t:'mouse',dx:dx,dy:dy,b:0,w:0});
+  });
+  pad.addEventListener('pointerup',function(){
+    if(last && moved<6){ send({t:'mouse',dx:0,dy:0,b:1,w:0}); send({t:'mouse',dx:0,dy:0,b:0,w:0}); }
+    last=null;
+  });
+  function click(b){ send({t:'mouse',dx:0,dy:0,b:b,w:0}); send({t:'mouse',dx:0,dy:0,b:0,w:0}); }
+  $('lclick').onclick=function(){ click(1); };
+  $('rclick').onclick=function(){ click(2); };
+  $('scrollUp').onclick=function(){ send({t:'mouse',dx:0,dy:0,b:0,w:3}); };
+  $('scrollDown').onclick=function(){ send({t:'mouse',dx:0,dy:0,b:0,w:-3}); };
+
+  // gamepad: hold-to-press keys
+  $('gpOpen').onclick=function(){
+    $('gamepad').classList.add('open');
+    if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
+    if(screen.orientation && screen.orientation.lock){ screen.orientation.lock('landscape').catch(function(){}); }
+  };
+  $('gpExit').onclick=function(){
+    $('gamepad').classList.remove('open');
+    if(document.fullscreenElement) document.exitFullscreen().catch(function(){});
+    if(screen.orientation && screen.orientation.unlock){ try{screen.orientation.unlock();}catch(e){} }
+  };
+  document.querySelectorAll('[data-hold]').forEach(function(b){
+    var k=b.dataset.hold;
+    function dn(e){ e.preventDefault(); b.classList.add('held'); send({t:'down',k:k}); $('gpStatus').textContent=b.textContent.trim(); }
+    function up(e){ if(e) e.preventDefault(); if(!b.classList.contains('held')) return; b.classList.remove('held'); send({t:'up',k:k}); }
+    b.addEventListener('pointerdown',dn);
+    b.addEventListener('pointerup',up);
+    b.addEventListener('pointercancel',up);
+    b.addEventListener('pointerleave',up);
+    b.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  });
+})();
+</script>
+</body>
+</html>
