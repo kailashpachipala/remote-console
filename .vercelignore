@@ -1,7 +1,9 @@
 # TV Console is a Flutter app + a local Python receiver.
 # Only the static landing page is deployed to Vercel.
 # This ignore file affects Vercel only — everything stays on GitHub.
-pc_receiver/
+# NOTE: pc_receiver/ is NOT ignored — the Vercel project's Output Directory
+# is set to pc_receiver, and pc_receiver/index.html is the landing page copy
+# it serves. The receiver .py files in that folder are not executed by Vercel.
 lib/
 android/
 pubspec.yaml
